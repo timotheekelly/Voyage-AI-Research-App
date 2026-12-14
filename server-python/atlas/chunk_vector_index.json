@@ -1,0 +1,15 @@
+{
+  "name": "chunk_vector_index",
+  "type": "vectorSearch",
+  "definition": {
+    "fields": [
+      { "type": "autoEmbed", "modality": "text", "path": "content", "model": "voyage-4" },
+      { "type": "filter", "path": "ready" },
+      { "type": "filter", "path": "workspace_id" },
+      { "type": "filter", "path": "document_id" },
+      { "type": "filter", "path": "metadata.document_type" },
+      { "type": "filter", "path": "metadata.publication_year" },
+      { "type": "filter", "path": "metadata.tags" }
+    ]
+  }
+}

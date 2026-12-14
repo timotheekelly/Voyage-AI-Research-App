@@ -8,6 +8,7 @@ Five API versions run side by side; the UI progressively reveals each version's 
 |---|---|
 | [`client/`](client/README.md) | React 19 + TypeScript + Vite + Tailwind v4 frontend. Runs without a backend, with an optional labelled demo mode. |
 | [`server/`](server/README.md) | Java 25 / Spring Boot 4 backend: ingestion, `/api/v1`…`/api/v5`, Atlas Vector Search, `$rankFusion`, `$rerank`, evaluation. |
+| [`server-python/`](server-python/README.md) | The same backend and JSON contract in Python (FastAPI, PyMongo Async, Pydantic v2, uv). Either backend works with the client. |
 
 ## Run both
 
@@ -24,6 +25,8 @@ npm install
 npm run dev                                         # http://localhost:5173
 ```
 
+To use the Python backend instead, run `uv run uvicorn app.main:get_app --factory --port 8080` in `server-python/` (see its README; the two backends use different default databases).
+
 Pick the API version in the app's Settings page. To explore the UI without any backend, run `VITE_USE_MOCK_API=true npm run dev` in `client/`.
 
 ## Tests
@@ -31,6 +34,7 @@ Pick the API version in the app's Settings page. To explore the UI without any b
 ```bash
 cd client && npm test     # Vitest, no backend
 cd server && mvn test     # needs Docker (Testcontainers MongoDB); Atlas-only tests run when ATLAS_TEST_URI is set
+cd server-python && uv run pytest   # same idea: Docker for MongoDB, Atlas suite opt-in
 ```
 
 ## Status

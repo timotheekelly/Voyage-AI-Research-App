@@ -1,0 +1,44 @@
+[project]
+name = "research-intelligence"
+version = "0.1.0"
+description = "Research intelligence backend: MongoDB Atlas + Voyage AI retrieval, five API versions"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pymongo>=4.13",          # AsyncMongoClient (PyMongo Async API)
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "python-multipart>=0.0.12",
+    "pymupdf>=1.24",
+    "openai>=1.54",
+    "tiktoken>=0.8",          # token-sized chunking (cl100k_base approximation of Voyage's tokenizer)
+    "pyjwt[crypto]>=2.9",     # bearer-token validation outside dev mode
+    "httpx>=0.27",            # OIDC discovery for JWT validation
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "testcontainers>=4.8",    # real MongoDB for integration tests
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+# One event loop for the whole session: the shared AsyncMongoClient is bound to the loop it first runs on.
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+markers = [
+    "integration: needs Docker (real MongoDB via Testcontainers); no cloud services",
+    "atlas: needs a live Atlas deployment (ATLAS_TEST_URI); skipped otherwise",
+]
+
+[tool.ruff]
+line-length = 125
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC", "SIM"]

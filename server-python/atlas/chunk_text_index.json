@@ -1,0 +1,23 @@
+{
+  "name": "chunk_text_index",
+  "type": "search",
+  "definition": {
+    "mappings": {
+      "dynamic": false,
+      "fields": {
+        "content": { "type": "string", "analyzer": "lucene.standard" },
+        "ready": { "type": "boolean" },
+        "workspace_id": { "type": "objectId" },
+        "document_id": { "type": "objectId" },
+        "metadata": {
+          "type": "document",
+          "fields": {
+            "document_type": { "type": "token" },
+            "tags": { "type": "token" },
+            "publication_year": { "type": "number" }
+          }
+        }
+      }
+    }
+  }
+}
