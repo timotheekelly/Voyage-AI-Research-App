@@ -8,6 +8,8 @@ from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 
 class RetrievalConfiguration(BaseSettings):
     """One supported combination of embedding model, quantization and the vector index that serves it.
@@ -27,7 +29,8 @@ class RetrievalConfiguration(BaseSettings):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # .env is looked up next to pyproject.toml, so the app works from any working directory.
+    model_config = SettingsConfigDict(env_file=PROJECT_ROOT / ".env", extra="ignore")
 
     # --- MongoDB Atlas ---
     mongodb_uri: str = Field(min_length=1)
@@ -60,7 +63,7 @@ class Settings(BaseSettings):
     jwt_audience: str = ""
 
     # --- ingestion ---
-    file_storage_dir: Path = Path("./data/uploads")
+    file_storage_dir: Path = PROJECT_ROOT / "data" / "uploads"
     max_upload_bytes: int = 25 * 1024 * 1024
     chunk_size: int = 500
     chunk_overlap: int = 75

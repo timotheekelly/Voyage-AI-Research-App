@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import chat, conversations, documents, evaluations, retrieval_options, workspaces
 from app.config import Settings, get_settings
-from app.database import create_client, ensure_indexes
+from app.database import check_database_is_compatible, create_client, ensure_indexes
 from app.errors import register_exception_handlers
 from app.generation.llm import AnswerGenerator
 from app.logging_config import configure_logging
@@ -48,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         client = create_client(settings)
         db = client[settings.mongodb_database]
+        await check_database_is_compatible(db)
         await ensure_indexes(db)
 
         indexes = AtlasIndexService(db, settings.index_check_ttl_seconds)
