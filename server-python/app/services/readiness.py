@@ -1,10 +1,10 @@
 """Decides when a PROCESSING document becomes READY.
 
-Atlas exposes no per-document "embedded" status API (the documented internal collection is off-limits to
-applications). Readiness is therefore defined by what matters to the user: an exact vector search filtered to this
-document must return ALL of its chunks, which can only happen once Atlas has embedded and indexed every one. This uses
-only the documented $vectorSearch stage. Each probe embeds one short string at query time, so keep the poll interval
-modest on rate-limited tiers.
+Atlas exposes no per-document "embedded" status API (the docs describe none, and warn against modifying the
+internal collection that holds the vectors). Readiness is therefore defined by what matters to the user: an exact
+vector search filtered to this document must return ALL of its chunks, which can only happen once Atlas has embedded
+and indexed every one. This uses only the documented $vectorSearch stage. Each probe embeds one short string at query
+time (it counts against the embedding rate limit), so keep the poll interval modest on rate-limited clusters.
 
 A document that is not queryable within READINESS_TIMEOUT_SECONDS becomes FAILED with a reason, so it never appears
 READY early and never stays PROCESSING forever. State lives in MongoDB, so this also recovers after a restart.

@@ -9,6 +9,8 @@ source citations. Later parts add hybrid search, native reranking, multi-tenant 
 | [`client/`](client/README.md) | React 19 + TypeScript + Vite + Tailwind v4 frontend. Runs without a backend, with an optional labelled demo mode. |
 | [`server-python/`](server-python/README.md) | FastAPI backend: ingestion, `/api/v1`, Atlas Vector Search. `/api/v2` to `/api/v5` return `501 Not implemented yet`. |
 
+**New here?** Follow the step-by-step [Part 1 tutorial](docs/part-1-tutorial.md) to build the backend from scratch.
+
 ## Run it
 
 ```bash

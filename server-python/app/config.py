@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     mongodb_uri: str = Field(min_length=1)
     mongodb_database: str = "research_intelligence_py"
     atlas_vector_search_index: str = "chunk_vector_index"
-    # The Atlas docs show the automated-embedding query as a plain string in code samples but describe it as
-    # "query.text" in prose. Flip this if your deployment expects {"text": "..."}.
+    # The Atlas automated-embedding overview shows the query as a plain string, while the $vectorSearch reference
+    # defines `query` as {"text": "..."}. Set this to true if your deployment expects the object form.
     atlas_vector_query_as_object: bool = False
 
     # --- LLM ---

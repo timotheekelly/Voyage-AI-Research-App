@@ -77,7 +77,7 @@ class VectorSearch:
         return len(await self._run([stage, {"$project": {"_id": 1}}])) >= limit
 
     def _query_value(self, text: str) -> Any:
-        # The Atlas docs show the query as a plain string in code samples but call it "query.text" in prose.
+        # The overview docs use a plain string; the $vectorSearch reference defines {"text": "..."}. See settings.
         return {"text": text} if self._settings.atlas_vector_query_as_object else text
 
     async def _run(self, pipeline: Pipeline) -> list[dict]:

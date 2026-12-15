@@ -32,15 +32,16 @@ request/response DTOs; `models/` are the internal MongoDB document representatio
 ## Prerequisites
 
 * Python 3.12+ and [uv](https://docs.astral.sh/uv/)
-* A MongoDB Atlas cluster with Vector Search and automated embedding (a Preview feature:
-  [docs](https://www.mongodb.com/docs/vector-search/crud-embeddings/automated-embedding/))
+* A MongoDB Atlas cluster. Automated embedding is generally available on Atlas and works on all tiers, including M0
+  ([docs](https://www.mongodb.com/docs/vector-search/crud-embeddings/automated-embedding/))
 * An OpenAI API key (answer generation)
 * Docker, only for the integration tests
 
 ## Atlas setup
 
-On Atlas, MongoDB hosts the Voyage models, so **no Voyage API key is needed**. Embedding usage is billed per token, and
-shared/free tiers have low embedding rate limits, which affects queries and the readiness probe.
+On Atlas, MongoDB hosts the Voyage models, so **no Voyage API key is needed**. Embedding usage is billed per token
+(queries included), and an M0 cluster without a payment method is limited to 3 embedding requests per minute. That limit
+applies to searches and to the readiness probe, so on such a cluster set `READINESS_POLL_INTERVAL_SECONDS=60` or more.
 
 1. Copy `.env.example` to `.env` and set `MONGODB_URI` and `OPENAI_API_KEY`.
 2. Create the vector index on `document_chunks`. This **writes to your cluster**; read `atlas/chunk_vector_index.json` first.
@@ -56,9 +57,9 @@ The index embeds `content` with `voyage-4` (`voyage-4-lite` and `voyage-4-large`
 A missing or still-building index returns `503 MISSING_INDEX` / `INDEX_NOT_READY` (checked with `$listSearchIndexes`), and a
 non-Atlas deployment returns `503 ATLAS_SEARCH_UNAVAILABLE`. Nothing silently falls back to another search.
 
-> **Doc discrepancy.** The Atlas docs' code sample shows the automated-embedding query as a plain string
-> (`"query": "<text>"`), while some prose says `query.text`. This code sends the plain string. If your deployment rejects
-> it, set `ATLAS_VECTOR_QUERY_AS_OBJECT=true` (it sends `{"text": "<text>"}`).
+> **Doc discrepancy.** The automated-embedding overview shows the query as a plain string (`"query": "<text>"`), while the
+> `$vectorSearch` reference defines `query` as `{"text": "<text>"}`. This code sends the plain string, which worked against an
+> Atlas cluster in testing. If your deployment rejects it, set `ATLAS_VECTOR_QUERY_AS_OBJECT=true`.
 
 ## Environment variables
 
@@ -119,11 +120,11 @@ Atlas, index, embedding or LLM problems, and a generic 500 whose details are onl
 
 ## Behaviour worth knowing
 
-* **Readiness.** Atlas has no per-document "embedded" status API. `ReadinessMonitor` runs an *exact* `$vectorSearch`
+* **Readiness.** The docs describe no per-document "embedded" status. `ReadinessMonitor` runs an *exact* `$vectorSearch`
   filtered to one document and marks it `READY` only when it returns **all** of that document's chunks; only then are the
   chunks flagged `ready: true`, which every search requires. A document not queryable within `READINESS_TIMEOUT_SECONDS`
   becomes `FAILED` with a reason and its chunks are removed, so it never looks ready early or stays `PROCESSING` forever.
-  Each probe embeds one short string, so keep the interval modest on rate-limited tiers.
+  Each probe embeds one short string (rate-limited and billed like a query), so keep the interval modest on rate-limited clusters.
 * **Citations.** Retrieved passages are numbered `[1]..[N]` in the prompt and the model is told to treat them as untrusted
   data. In application code every `[n]` the model writes is checked against those passages: invented markers are removed,
   valid ones are renumbered by first use, and `citations` lists exactly the cited chunks. The model never supplies ids,
@@ -152,6 +153,6 @@ uv run ruff check . && uv run ruff format --check .
 
 * **The Atlas-specific paths are not covered by automated tests**: automated embedding, `$vectorSearch` against a real
   index, and generated answers need a live Atlas cluster and an OpenAI key. The pipeline shape is unit-tested.
-* Automated embedding is a Preview feature; syntax and tiers may change.
+* To change the embedding model you create a new index and drop the old one; there is no in-place model switch.
 * Conversation history is stored but not fed back into the prompt; each question is answered from fresh retrieval.
 * Scanned PDFs (no text layer) fail extraction; there is no OCR. List endpoints are not paginated.
