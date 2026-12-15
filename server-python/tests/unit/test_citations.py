@@ -6,9 +6,9 @@ from app.retrieval.types import RetrievedChunk
 
 D1, D2 = ObjectId(), ObjectId()
 PASSAGES = [
-    RetrievedChunk(ObjectId(), D1, ObjectId(), "First passage", 3, None, 0.9),
-    RetrievedChunk(ObjectId(), D2, ObjectId(), "Second passage", None, "Methods", 0.8),
-    RetrievedChunk(ObjectId(), D1, ObjectId(), "Third passage", 5, None, 0.7),
+    RetrievedChunk(ObjectId(), D1, "First passage", 3, None, 0.9),
+    RetrievedChunk(ObjectId(), D2, "Second passage", None, "Methods", 0.8),
+    RetrievedChunk(ObjectId(), D1, "Third passage", 5, None, 0.7),
 ]
 TITLES = {D1: "Doc One", D2: "Doc Two"}
 

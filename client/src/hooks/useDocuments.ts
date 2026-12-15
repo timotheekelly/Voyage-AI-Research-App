@@ -1,20 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteDocument, listDocuments, uploadDocument } from "../api/documents";
 import { describeError, isCancellation } from "../api/errors";
-import { useApiVersion } from "./useApiVersion";
 import { useApiResource } from "./useApiResource";
 import { useWorkspace } from "../context/WorkspaceContext";
 import type { PendingUpload } from "../types/document";
 
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-export const ACCEPTED_EXTENSIONS = [".pdf", ".txt", ".md", ".docx", ".html"] as const;
+export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+export const ACCEPTED_EXTENSIONS = [".pdf", ".txt", ".md"] as const;
 
 export function validateFile(file: File): string | null {
   const lower = file.name.toLowerCase();
   if (!ACCEPTED_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
     return `Unsupported file type. Accepted: ${ACCEPTED_EXTENSIONS.join(", ")}.`;
   }
-  if (file.size > MAX_UPLOAD_BYTES) return "File is larger than 50 MB.";
+  if (file.size > MAX_UPLOAD_BYTES) return "File is larger than 25 MB.";
   if (file.size === 0) return "File is empty.";
   return null;
 }
@@ -22,25 +21,16 @@ export function validateFile(file: File): string | null {
 let uploadCounter = 0;
 
 export function useDocuments() {
-  const { version } = useApiVersion();
   const { activeWorkspace, loading: workspaceLoading } = useWorkspace();
   const workspaceId = activeWorkspace?.id;
   const resource = useApiResource(
-    workspaceLoading ? null : ({ version: v, signal }) => listDocuments(v, workspaceId, signal),
+    workspaceLoading ? null : ({ signal }) => listDocuments(workspaceId, signal),
     [workspaceId, workspaceLoading],
   );
   const [uploads, setUploads] = useState<PendingUpload[]>([]);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const controllers = useRef(new Map<string, AbortController>());
-
-  // Uploads belong to the version they were started under.
-  useEffect(() => {
-    controllers.current.forEach((c) => c.abort());
-    controllers.current.clear();
-    setUploads([]);
-    setDeleteError(null);
-  }, [version]);
 
   useEffect(() => {
     const map = controllers.current;
@@ -53,7 +43,7 @@ export function useDocuments() {
       controllers.current.set(entry.id, controller);
       setUploads((prev) => prev.map((u) => (u.id === entry.id ? { ...u, status: "uploading", error: undefined } : u)));
       try {
-        const doc = await uploadDocument(version, entry.file, workspaceId, controller.signal);
+        const doc = await uploadDocument(entry.file, workspaceId, controller.signal);
         // Only now, with backend confirmation, does the document join the library.
         resource.mutate((cur) => [doc, ...(cur ?? []).filter((d) => d.id !== doc.id)]);
         setUploads((prev) => prev.filter((u) => u.id !== entry.id));
@@ -69,7 +59,7 @@ export function useDocuments() {
         controllers.current.delete(entry.id);
       }
     },
-    [version, workspaceId, resource],
+    [workspaceId, resource],
   );
 
   const upload = useCallback(
@@ -104,7 +94,7 @@ export function useDocuments() {
       setDeleteError(null);
       setDeletingId(id);
       try {
-        await deleteDocument(version, id);
+        await deleteDocument(id);
         resource.mutate((cur) => (cur ?? []).filter((d) => d.id !== id));
       } catch (err) {
         if (!isCancellation(err)) setDeleteError(describeError(err));
@@ -112,7 +102,7 @@ export function useDocuments() {
         setDeletingId(null);
       }
     },
-    [version, resource],
+    [resource],
   );
 
   return {

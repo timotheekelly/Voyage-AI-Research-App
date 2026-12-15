@@ -1,9 +1,8 @@
 import { Menu } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useApiVersion } from "../../hooks/useApiVersion";
 import { useWorkspace } from "../../context/WorkspaceContext";
 import { useConnection } from "../../context/ConnectionContext";
-import { getVersionInfo } from "../../config/apiVersions";
+import { ACTIVE_VERSION } from "../../config/apiVersions";
 import { ConnectionStatus } from "./ConnectionStatus";
 
 interface Props {
@@ -11,10 +10,8 @@ interface Props {
 }
 
 export function Header({ onOpenMobileNav }: Props) {
-  const { version } = useApiVersion();
   const { activeWorkspace } = useWorkspace();
   const { mockMode } = useConnection();
-  const info = getVersionInfo(version);
 
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
@@ -40,10 +37,10 @@ export function Header({ onOpenMobileNav }: Props) {
       <ConnectionStatus />
       <Link
         to="/settings"
-        title={`${info.name}: ${info.capability}`}
+        title={`${ACTIVE_VERSION.name}: ${ACTIVE_VERSION.capability}`}
         className="rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-ink transition-colors hover:border-accent/50"
       >
-        API {version.toUpperCase()}
+        API {ACTIVE_VERSION.label}
       </Link>
     </header>
   );

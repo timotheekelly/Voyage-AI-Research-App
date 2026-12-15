@@ -45,7 +45,7 @@ export function errorTypeFromStatus(status: number): ApiErrorType {
   return "UNKNOWN";
 }
 
-/** User-initiated or version-invalidated cancellation (not an ApiError). */
+/** User-initiated cancellation (not an ApiError). */
 export function isCancellation(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
 }

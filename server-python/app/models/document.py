@@ -18,7 +18,6 @@ class DocumentMetadata:
     author: str | None = None
     publication_year: int | None = None
     source: str | None = None
-    document_type: str = "document"
     tags: list[str] = field(default_factory=list)
 
     def to_mongo(self) -> dict[str, Any]:
@@ -26,7 +25,6 @@ class DocumentMetadata:
             "author": self.author,
             "publication_year": self.publication_year,
             "source": self.source,
-            "document_type": self.document_type,
             "tags": self.tags,
         }
 
@@ -36,7 +34,6 @@ class DocumentMetadata:
             d.get("author"),
             d.get("publication_year"),
             d.get("source"),
-            d.get("document_type", "document"),
             d.get("tags", []),
         )
 

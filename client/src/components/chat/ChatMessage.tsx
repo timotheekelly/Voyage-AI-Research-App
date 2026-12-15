@@ -1,9 +1,7 @@
 import { AlertCircle, FileText, RotateCw } from "lucide-react";
-import { useApiVersion } from "../../hooks/useApiVersion";
 import { useCitation } from "../../context/CitationContext";
 import type { ChatMessage as Message } from "../../types/chat";
 import { buttonSecondary } from "../common/styles";
-import { RetrievalDiagnostics } from "../retrieval/RetrievalDiagnostics";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 
 interface Props {
@@ -13,7 +11,6 @@ interface Props {
 }
 
 export function ChatMessage({ message, onRetry, retryDisabled }: Props) {
-  const { capabilities } = useApiVersion();
   const { open } = useCitation();
 
   if (message.role === "user") {
@@ -25,7 +22,6 @@ export function ChatMessage({ message, onRetry, retryDisabled }: Props) {
   }
 
   const citations = message.citations ?? [];
-  const showDiagnostics = capabilities.diagnostics && (message.diagnostics !== undefined || message.diagnosticsRequested);
 
   return (
     <article className="flex gap-3" aria-label="Assistant response" aria-busy={message.status === "pending"}>
@@ -86,7 +82,6 @@ export function ChatMessage({ message, onRetry, retryDisabled }: Props) {
                 </ol>
               </section>
             )}
-            {showDiagnostics && <RetrievalDiagnostics diagnostics={message.diagnostics} />}
           </>
         )}
       </div>

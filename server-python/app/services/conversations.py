@@ -5,59 +5,46 @@ from bson import ObjectId
 from app.errors import ApiException
 from app.models.conversation import ChatMessage, Conversation, MessageRole, StoredCitation
 from app.models.ids import parse_object_id
+from app.models.workspace import DEFAULT_WORKSPACE_ID
 from app.repositories.conversations import ConversationRepository
 from app.schemas.requests import CreateConversationRequest
-from app.services.workspaces import WorkspaceService
 
 
 class ConversationService:
-    def __init__(self, conversations: ConversationRepository, workspaces: WorkspaceService):
-        self._conversations, self._workspaces = conversations, workspaces
+    def __init__(self, conversations: ConversationRepository):
+        self._conversations = conversations
 
-    async def create(self, user_id: str, request: CreateConversationRequest) -> Conversation:
-        workspace = await self._workspaces.require_member(request.workspace_id, user_id)
+    async def create(self, request: CreateConversationRequest) -> Conversation:
         now = datetime.now(UTC)
         conversation = Conversation(
-            ObjectId(), workspace.id, user_id, (request.title or "").strip() or "New conversation", now, now
+            ObjectId(), DEFAULT_WORKSPACE_ID, (request.title or "").strip() or "New conversation", now, now
         )
         await self._conversations.insert(conversation)
         return conversation
 
-    async def list_conversations(self, user_id: str, workspace_id: str | None) -> list[Conversation]:
-        if not workspace_id:
-            return await self._conversations.list_for_user(user_id)
-        workspace = await self._workspaces.require_member(workspace_id, user_id)
-        return await self._conversations.list_for_user(user_id, workspace.id)
+    async def list_conversations(self) -> list[Conversation]:
+        return await self._conversations.list_all()
 
-    async def require_owned(self, user_id: str, conversation_id: str) -> Conversation:
-        """Conversations are private to the user who created them."""
+    async def get(self, conversation_id: str) -> Conversation:
         conversation = await self._conversations.find(parse_object_id(conversation_id, "Conversation"))
         if conversation is None:
             raise ApiException.not_found("Conversation")
-        if conversation.user_id != user_id:
-            raise ApiException.forbidden("You do not have access to this conversation.")
         return conversation
 
     async def messages_of(self, conversation_id: ObjectId) -> list[ChatMessage]:
         return await self._conversations.messages_of(conversation_id)
 
-    async def delete(self, user_id: str, conversation_id: str) -> None:
-        conversation = await self.require_owned(user_id, conversation_id)
+    async def delete(self, conversation_id: str) -> None:
+        conversation = await self.get(conversation_id)
         await self._conversations.delete(conversation.id)
 
     async def save_exchange(
-        self,
-        user_id: str,
-        existing: Conversation | None,
-        workspace_id: ObjectId | None,
-        question: str,
-        answer: str,
-        citations: list[StoredCitation],
+        self, existing: Conversation | None, question: str, answer: str, citations: list[StoredCitation]
     ) -> Conversation:
         """Persist one question/answer pair, creating the conversation on first use."""
         now = datetime.now(UTC)
         if existing is None:
-            conversation = Conversation(ObjectId(), workspace_id, user_id, _title_from(question), now, now)
+            conversation = Conversation(ObjectId(), DEFAULT_WORKSPACE_ID, _title_from(question), now, now)
             await self._conversations.insert(conversation)
         else:
             conversation = existing

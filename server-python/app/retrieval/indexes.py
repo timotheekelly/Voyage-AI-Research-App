@@ -14,7 +14,7 @@ class AtlasIndexService:
     Without this, a missing index can silently return no results. The index list is cached briefly.
     """
 
-    def __init__(self, db: AsyncDatabase, ttl_seconds: float):
+    def __init__(self, db: AsyncDatabase, ttl_seconds: float = 30.0):
         self._col = db[CHUNKS]
         self._ttl = ttl_seconds
         self._cached: list[dict] = []
@@ -27,22 +27,13 @@ class AtlasIndexService:
         if index is None:
             raise ApiException.unavailable(
                 "MISSING_INDEX",
-                f"The Atlas index '{index_name}' does not exist. Create it from the definitions in the atlas/ "
-                "directory (see README).",
+                f"The Atlas index '{index_name}' does not exist. Create it with scripts/create_indexes.py (see README).",
             )
         if not index.get("queryable"):
             raise ApiException.unavailable(
                 "INDEX_NOT_READY",
                 f"The Atlas index '{index_name}' exists but is not queryable yet (status: {index.get('status')}).",
             )
-
-    async def unavailable_reason(self, index_name: str) -> str | None:
-        """Non-throwing variant for the configurations endpoint: None if queryable, else a reason."""
-        try:
-            await self.require_queryable(index_name)
-        except ApiException as exc:
-            return exc.message
-        return None
 
     async def _find(self, name: str, *, force: bool) -> dict | None:
         return next((d for d in await self._list(force) if d.get("name") == name), None)

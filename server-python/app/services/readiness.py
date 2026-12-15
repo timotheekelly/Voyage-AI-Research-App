@@ -19,13 +19,13 @@ from app.errors import ApiException
 from app.models.document import ProcessingStatus, ResearchDocument
 from app.repositories.chunks import ChunkRepository
 from app.repositories.documents import DocumentRepository
-from app.retrieval.atlas import AtlasChunkSearch
+from app.retrieval.vector_search import VectorSearch
 
 log = logging.getLogger(__name__)
 
 
 class ReadinessMonitor:
-    def __init__(self, documents: DocumentRepository, chunks: ChunkRepository, search: AtlasChunkSearch, settings: Settings):
+    def __init__(self, documents: DocumentRepository, chunks: ChunkRepository, search: VectorSearch, settings: Settings):
         self._documents, self._chunks, self._search, self._s = documents, chunks, search, settings
 
     async def run_forever(self) -> None:
@@ -54,9 +54,7 @@ class ReadinessMonitor:
         last_problem: str | None = None
         try:
             probe = doc.title or "document"
-            if await self._search.all_chunks_queryable(
-                self._s.default_configuration.index_name, doc.id, doc.chunk_count or 0, probe
-            ):
+            if await self._search.all_chunks_queryable(doc.id, doc.chunk_count or 0, probe):
                 await self._chunks.mark_ready(doc.id)
                 await self._documents.set_status(doc.id, ProcessingStatus.READY)
                 log.info("Document %s is READY (%s chunks queryable)", doc.id, doc.chunk_count)

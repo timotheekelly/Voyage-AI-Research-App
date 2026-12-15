@@ -19,7 +19,7 @@ export function ConversationsProvider({ children }: { children: ReactNode }) {
   const workspaceId = activeWorkspace?.id;
   // Wait for workspace resolution so the list is fetched once with the right scope.
   const resource = useApiResource(
-    workspaceLoading ? null : ({ version, signal }) => listConversations(version, workspaceId, signal),
+    workspaceLoading ? null : ({ signal }) => listConversations(workspaceId, signal),
     [workspaceId, workspaceLoading],
   );
   const value = useMemo<ConversationsContextValue>(

@@ -20,7 +20,7 @@ export function CitationPanel() {
   const { selected, close } = useCitation();
   const docId = selected?.documentId;
   const closeRef = useRef<HTMLButtonElement>(null);
-  const doc = useApiResource(docId ? ({ version, signal }) => getDocument(version, docId, signal) : null, [docId]);
+  const doc = useApiResource(docId ? ({ signal }) => getDocument(docId, signal) : null, [docId]);
 
   useEffect(() => {
     if (selected) closeRef.current?.focus();
@@ -54,6 +54,7 @@ export function CitationPanel() {
         <div>
           <h3 className="text-base leading-snug font-semibold">{selected.documentTitle}</h3>
           {selected.pageNumber !== undefined && <p className="mt-0.5 text-xs text-muted">Page {selected.pageNumber}</p>}
+          {selected.sectionTitle && <p className="mt-0.5 text-xs text-muted">{selected.sectionTitle}</p>}
         </div>
 
         <section aria-label="Relevant passage">

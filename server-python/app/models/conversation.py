@@ -53,8 +53,7 @@ class StoredCitation:
 @dataclass(slots=True)
 class Conversation:
     id: ObjectId
-    workspace_id: ObjectId | None
-    user_id: str
+    workspace_id: ObjectId
     title: str
     created_at: datetime
     updated_at: datetime
@@ -63,7 +62,6 @@ class Conversation:
         return {
             "_id": self.id,
             "workspace_id": self.workspace_id,
-            "user_id": self.user_id,
             "title": self.title,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
@@ -71,7 +69,7 @@ class Conversation:
 
     @classmethod
     def from_mongo(cls, d: dict[str, Any]) -> "Conversation":
-        return cls(d["_id"], d.get("workspace_id"), d["user_id"], d["title"], d["created_at"], d["updated_at"])
+        return cls(d["_id"], d["workspace_id"], d["title"], d["created_at"], d["updated_at"])
 
 
 @dataclass(slots=True)

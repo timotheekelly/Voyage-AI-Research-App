@@ -1,14 +1,12 @@
-import type { ApiVersion } from "./capabilities";
-
 export interface ApiVersionInfo {
-  id: ApiVersion;
+  id: string;
   label: string;
   name: string;
   capability: string;
   description: string;
+  /** Only implemented versions can be selected; the rest are shown greyed out. */
+  available: boolean;
 }
-
-export const DEFAULT_API_VERSION: ApiVersion = "v1";
 
 export const API_VERSION_INFO: readonly ApiVersionInfo[] = [
   {
@@ -17,6 +15,7 @@ export const API_VERSION_INFO: readonly ApiVersionInfo[] = [
     name: "Foundations",
     capability: "Automated embeddings and cited answers",
     description: "Ask questions about your documents and get answers with source citations.",
+    available: true,
   },
   {
     id: "v2",
@@ -24,6 +23,7 @@ export const API_VERSION_INFO: readonly ApiVersionInfo[] = [
     name: "Hybrid Search",
     capability: "Vector, lexical, and hybrid retrieval",
     description: "Choose between semantic, keyword, or hybrid retrieval for each question.",
+    available: false,
   },
   {
     id: "v3",
@@ -31,6 +31,7 @@ export const API_VERSION_INFO: readonly ApiVersionInfo[] = [
     name: "Reranking",
     capability: "Native Voyage reranking",
     description: "Retrieve a wider candidate set, then rerank to the most relevant passages.",
+    available: false,
   },
   {
     id: "v4",
@@ -38,6 +39,7 @@ export const API_VERSION_INFO: readonly ApiVersionInfo[] = [
     name: "Multi-Tenant Retrieval",
     capability: "Workspace and metadata filtering",
     description: "Scope retrieval to a workspace and filter by year, document type, and tags.",
+    available: false,
   },
   {
     id: "v5",
@@ -45,36 +47,26 @@ export const API_VERSION_INFO: readonly ApiVersionInfo[] = [
     name: "Optimization",
     capability: "Retrieval quality, cost, and latency",
     description: "Tune embeddings and quantization, and inspect retrieval diagnostics.",
+    available: false,
   },
 ];
 
-export function getVersionInfo(version: ApiVersion): ApiVersionInfo {
-  const info = API_VERSION_INFO.find((v) => v.id === version);
-  if (!info) throw new Error(`Unknown API version: ${version}`);
-  return info;
-}
+/** The one implemented version. Every request goes to `/api/v1/...`. */
+export const ACTIVE_VERSION = API_VERSION_INFO[0]!;
+export const API_PREFIX = `/api/${ACTIVE_VERSION.id}`;
 
-/** Path prefix for a version, e.g. `/api/v3`. */
-export function apiPrefix(version: ApiVersion): string {
-  return `/api/${version}`;
-}
-
-/** The routes the frontend expects, per version. Used by Settings and the README. */
-export function expectedEndpoints(version: ApiVersion): { method: string; path: string; purpose: string }[] {
-  const p = apiPrefix(version);
-  return [
-    { method: "POST", path: `${p}/chat`, purpose: "Ask a question" },
-    { method: "GET", path: `${p}/conversations`, purpose: "List conversations" },
-    { method: "GET", path: `${p}/conversations/:id`, purpose: "Load a conversation" },
-    { method: "DELETE", path: `${p}/conversations/:id`, purpose: "Delete a conversation" },
-    { method: "GET", path: `${p}/documents`, purpose: "List documents" },
-    { method: "POST", path: `${p}/documents`, purpose: "Upload a document (multipart)" },
-    { method: "GET", path: `${p}/documents/:id`, purpose: "Document details" },
-    { method: "DELETE", path: `${p}/documents/:id`, purpose: "Delete a document" },
-    { method: "GET", path: `${p}/workspaces`, purpose: "List workspaces" },
-    { method: "GET", path: `${p}/retrieval/options`, purpose: "Filter and model options (V4+)" },
-  ];
-}
+/** The routes the frontend calls. Shown in Settings and documented in the README. */
+export const EXPECTED_ENDPOINTS: readonly { method: string; path: string; purpose: string }[] = [
+  { method: "POST", path: `${API_PREFIX}/chat`, purpose: "Ask a question" },
+  { method: "GET", path: `${API_PREFIX}/conversations`, purpose: "List conversations" },
+  { method: "GET", path: `${API_PREFIX}/conversations/:id`, purpose: "Load a conversation" },
+  { method: "DELETE", path: `${API_PREFIX}/conversations/:id`, purpose: "Delete a conversation" },
+  { method: "GET", path: `${API_PREFIX}/documents`, purpose: "List documents" },
+  { method: "POST", path: `${API_PREFIX}/documents`, purpose: "Upload a document (multipart)" },
+  { method: "GET", path: `${API_PREFIX}/documents/:id`, purpose: "Document details" },
+  { method: "DELETE", path: `${API_PREFIX}/documents/:id`, purpose: "Delete a document" },
+  { method: "GET", path: `${API_PREFIX}/workspaces`, purpose: "List workspaces" },
+];
 
 export function isMockApiEnabled(): boolean {
   return import.meta.env.VITE_USE_MOCK_API === "true";

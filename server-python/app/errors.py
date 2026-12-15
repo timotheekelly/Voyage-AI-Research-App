@@ -31,12 +31,12 @@ class ApiException(Exception):
         return cls(404, "NOT_FOUND", f"{what} was not found.")
 
     @classmethod
-    def forbidden(cls, message: str) -> "ApiException":
-        return cls(403, "FORBIDDEN", message)
-
-    @classmethod
     def conflict(cls, message: str) -> "ApiException":
         return cls(409, "CONFLICT", message)
+
+    @classmethod
+    def not_implemented(cls) -> "ApiException":
+        return cls(501, "NOT_IMPLEMENTED", "Not implemented yet")
 
     @classmethod
     def unavailable(cls, code: str, message: str, cause: BaseException | None = None) -> "ApiException":
@@ -58,8 +58,6 @@ def _body(status: int, code: str, message: str, path: str, details: list[str] | 
 
 
 _HTTP_CODES = {
-    401: ("UNAUTHORIZED", "Authentication is required."),
-    403: ("FORBIDDEN", "You do not have access to this resource."),
     404: ("NOT_FOUND", "No such endpoint."),
     405: ("METHOD_NOT_ALLOWED", "This HTTP method is not supported for this endpoint."),
     413: ("PAYLOAD_TOO_LARGE", "The uploaded file exceeds the maximum allowed size."),

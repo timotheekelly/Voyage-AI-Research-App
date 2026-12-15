@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Any
 
 from bson import ObjectId
 from pymongo.asynchronous.database import AsyncDatabase
@@ -22,8 +21,8 @@ class DocumentRepository:
     async def find_many(self, ids: list[ObjectId]) -> list[ResearchDocument]:
         return [ResearchDocument.from_mongo(d) async for d in self._col.find({"_id": {"$in": ids}})]
 
-    async def list_in_workspaces(self, workspace_ids: list[ObjectId]) -> list[ResearchDocument]:
-        cursor = self._col.find({"workspace_id": {"$in": workspace_ids}}).sort("uploaded_at", -1)
+    async def list_all(self) -> list[ResearchDocument]:
+        cursor = self._col.find().sort("uploaded_at", -1)
         return [ResearchDocument.from_mongo(d) async for d in cursor]
 
     async def list_by_status(self, status: ProcessingStatus) -> list[ResearchDocument]:
@@ -44,6 +43,3 @@ class DocumentRepository:
 
     async def delete(self, document_id: ObjectId) -> None:
         await self._col.delete_one({"_id": document_id})
-
-    async def distinct(self, field: str, workspace_ids: list[ObjectId]) -> list[Any]:
-        return await self._col.distinct(field, {"workspace_id": {"$in": workspace_ids}})

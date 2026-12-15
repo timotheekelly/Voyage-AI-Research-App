@@ -3,8 +3,6 @@ import { sendChat } from "../api/chat";
 import { getConversation } from "../api/conversations";
 import { describeError, isCancellation, toApiError, type ApiError } from "../api/errors";
 import type { ChatMessage } from "../types/chat";
-import type { RetrievalConfig } from "../types/retrieval";
-import { useApiVersion } from "./useApiVersion";
 
 export interface UseChatOptions {
   conversationId?: string;
@@ -16,7 +14,6 @@ let counter = 0;
 const localId = (prefix: string) => `${prefix}-${Date.now()}-${++counter}`;
 
 export function useChat({ conversationId, workspaceId, onConversationCreated }: UseChatOptions) {
-  const { version } = useApiVersion();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState(false);
   const [loadError, setLoadError] = useState<ApiError | null>(null);
@@ -35,7 +32,7 @@ export function useChat({ conversationId, workspaceId, onConversationCreated }: 
     setPending(false);
   }, []);
 
-  // Route or version change: cancel anything outstanding, then reload or reset.
+  // Route change: cancel anything outstanding, then reload or reset.
   useEffect(() => {
     abortInFlight();
     setLoadError(null);
@@ -52,7 +49,7 @@ export function useChat({ conversationId, workspaceId, onConversationCreated }: 
     setMessages([]);
     setLoadingConversation(true);
     const controller = new AbortController();
-    getConversation(version, conversationId, controller.signal).then(
+    getConversation(conversationId, controller.signal).then(
       (conv) => {
         if (controller.signal.aborted) return;
         activeIdRef.current = conv.id;
@@ -63,8 +60,6 @@ export function useChat({ conversationId, workspaceId, onConversationCreated }: 
             content: m.content,
             status: "complete",
             citations: m.citations,
-            diagnostics: m.diagnostics,
-            diagnosticsRequested: m.diagnostics !== undefined,
           })),
         );
         setLoadingConversation(false);
@@ -76,12 +71,12 @@ export function useChat({ conversationId, workspaceId, onConversationCreated }: 
       },
     );
     return () => controller.abort();
-  }, [conversationId, version, abortInFlight]);
+  }, [conversationId, abortInFlight]);
 
   useEffect(() => abortInFlight, [abortInFlight]);
 
   const send = useCallback(
-    async (question: string, config: RetrievalConfig) => {
+    async (question: string) => {
       const text = question.trim();
       if (!text || controllerRef.current) return; // block duplicate submissions
 
@@ -89,7 +84,6 @@ export function useChat({ conversationId, workspaceId, onConversationCreated }: 
       controllerRef.current = controller;
       const requestId = ++requestRef.current;
       const pendingId = localId("a");
-      const diagnosticsRequested = config.optimization.diagnostics;
 
       setPending(true);
       setMessages((prev) => [
@@ -102,19 +96,13 @@ export function useChat({ conversationId, workspaceId, onConversationCreated }: 
         setMessages((prev) => prev.map((m) => (m.id === pendingId ? { ...m, ...patch } : m)));
 
       try {
-        const res = await sendChat(
-          version,
-          { question: text, workspaceId, conversationId: activeIdRef.current, config },
-          controller.signal,
-        );
-        if (requestId !== requestRef.current) return; // stale (version switched or reset)
+        const res = await sendChat({ question: text, workspaceId, conversationId: activeIdRef.current }, controller.signal);
+        if (requestId !== requestRef.current) return; // stale (the conversation was reset)
         replacePending({
           id: res.messageId,
           content: res.answer,
           status: "complete",
           citations: res.citations,
-          diagnostics: res.diagnostics,
-          diagnosticsRequested,
         });
         const isNew = activeIdRef.current !== res.conversationId;
         activeIdRef.current = res.conversationId;
@@ -133,7 +121,7 @@ export function useChat({ conversationId, workspaceId, onConversationCreated }: 
         }
       }
     },
-    [version, workspaceId],
+    [workspaceId],
   );
 
   const cancel = useCallback(() => {
@@ -142,12 +130,12 @@ export function useChat({ conversationId, workspaceId, onConversationCreated }: 
 
   /** Retry a failed or cancelled question: drops the failed pair and re-sends. */
   const retry = useCallback(
-    (messageId: string, config: RetrievalConfig) => {
+    (messageId: string) => {
       const idx = messages.findIndex((m) => m.id === messageId);
       const failed = messages[idx];
       if (!failed?.question || controllerRef.current) return;
       setMessages((prev) => prev.slice(0, Math.max(0, idx - 1)));
-      void send(failed.question, config);
+      void send(failed.question);
     },
     [messages, send],
   );

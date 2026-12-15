@@ -1,7 +1,7 @@
 [project]
 name = "research-intelligence"
 version = "0.1.0"
-description = "Research intelligence backend: MongoDB Atlas + Voyage AI retrieval, five API versions"
+description = "Research intelligence backend (Part 1): MongoDB Atlas automated embedding and vector search"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
@@ -14,8 +14,6 @@ dependencies = [
     "openai>=1.54",
     "certifi>=2024.8.30",     # CA bundle for TLS connections to Atlas
     "tiktoken>=0.8",          # token-sized chunking (cl100k_base approximation of Voyage's tokenizer)
-    "pyjwt[crypto]>=2.9",     # bearer-token validation outside dev mode
-    "httpx>=0.27",            # OIDC discovery for JWT validation
 ]
 
 [dependency-groups]
@@ -23,6 +21,7 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
     "ruff>=0.8",
+    "httpx>=0.27",            # in-process HTTP client for API tests
     "testcontainers>=4.8",    # real MongoDB for integration tests
 ]
 
@@ -34,7 +33,6 @@ asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 markers = [
     "integration: needs Docker (real MongoDB via Testcontainers); no cloud services",
-    "atlas: needs a live Atlas deployment (ATLAS_TEST_URI); skipped otherwise",
 ]
 
 [tool.ruff]

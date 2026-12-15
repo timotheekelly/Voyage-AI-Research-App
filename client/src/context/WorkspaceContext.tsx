@@ -16,11 +16,11 @@ export interface WorkspaceContextValue {
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const resource = useApiResource(({ version, signal }) => listWorkspaces(version, signal));
+  const resource = useApiResource(({ signal }) => listWorkspaces(signal));
   const [activeId, setActiveId] = useState<string | null>(null);
   const workspaces = useMemo(() => resource.data ?? [], [resource.data]);
 
-  // Workspaces from one API version are not assumed valid in another: re-resolve after every load.
+  // Re-resolve the active workspace after every load.
   useEffect(() => {
     if (workspaces.length === 0) {
       setActiveId(null);

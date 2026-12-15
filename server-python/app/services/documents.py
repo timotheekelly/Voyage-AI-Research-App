@@ -8,11 +8,11 @@ from app.config import Settings
 from app.errors import ApiException
 from app.models.document import DocumentMetadata, ProcessingStatus, ResearchDocument
 from app.models.ids import parse_object_id
+from app.models.workspace import DEFAULT_WORKSPACE_ID
 from app.repositories.chunks import ChunkRepository
 from app.repositories.documents import DocumentRepository
 from app.services.file_storage import FileStorage
 from app.services.ingestion import IngestionQueue
-from app.services.workspaces import WorkspaceService
 
 log = logging.getLogger(__name__)
 
@@ -28,29 +28,23 @@ class DocumentService:
         self,
         documents: DocumentRepository,
         chunks: ChunkRepository,
-        workspaces: WorkspaceService,
         storage: FileStorage,
         queue: IngestionQueue,
         settings: Settings,
     ):
-        self._documents, self._chunks, self._workspaces = documents, chunks, workspaces
+        self._documents, self._chunks = documents, chunks
         self._storage, self._queue, self._s = storage, queue, settings
 
-    async def list_documents(self, user_id: str, workspace_id: str | None) -> list[ResearchDocument]:
-        scope = await self._workspaces.resolve_scope(user_id, workspace_id, allow_all_accessible=True)
-        return await self._documents.list_in_workspaces(scope)
+    async def list_documents(self) -> list[ResearchDocument]:
+        return await self._documents.list_all()
 
-    async def get(self, user_id: str, document_id: str) -> ResearchDocument:
+    async def get(self, document_id: str) -> ResearchDocument:
         doc = await self._documents.find(parse_object_id(document_id, "Document"))
         if doc is None:
             raise ApiException.not_found("Document")
-        await self._workspaces.require_member(doc.workspace_id, user_id)
         return doc
 
-    async def upload(
-        self, user_id: str, workspace_id: str, file: UploadFile, metadata: DocumentMetadata, title: str | None
-    ) -> ResearchDocument:
-        workspace = await self._workspaces.require_member(workspace_id, user_id)
+    async def upload(self, file: UploadFile, metadata: DocumentMetadata, title: str | None) -> ResearchDocument:
         filename = _safe_filename(file.filename)
         content_type = _content_type_for(filename)
         data = await file.read(self._s.max_upload_bytes + 1)  # never buffer more than the limit
@@ -65,7 +59,7 @@ class DocumentService:
         storage_key = f"{document_id}{_STORED_SUFFIX[content_type]}"
         doc = ResearchDocument(
             id=document_id,
-            workspace_id=workspace.id,
+            workspace_id=DEFAULT_WORKSPACE_ID,
             title=(title or "").strip() or _stem(filename),
             filename=filename,
             content_type=content_type,
@@ -92,8 +86,8 @@ class DocumentService:
             raise
         return doc
 
-    async def delete(self, user_id: str, document_id: str) -> None:
-        doc = await self.get(user_id, document_id)
+    async def delete(self, document_id: str) -> None:
+        doc = await self.get(document_id)
         if doc.processing_status in (ProcessingStatus.PROCESSING, ProcessingStatus.UPLOADING):
             raise ApiException.conflict("The document is still being processed and cannot be deleted yet.")
         await self._chunks.delete_for_document(doc.id)

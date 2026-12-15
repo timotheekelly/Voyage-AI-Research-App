@@ -1,5 +1,4 @@
-import { apiPrefix, getApiBaseUrl } from "../config/apiVersions";
-import type { ApiVersion } from "../config/capabilities";
+import { API_PREFIX, getApiBaseUrl } from "../config/apiVersions";
 import type { ActivityOutcome } from "../types/api";
 import { ApiError, createApiError, createCancellation, errorTypeFromStatus } from "./errors";
 import type { Guard } from "./guards";
@@ -9,9 +8,8 @@ export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export interface TransportRequest {
   method: HttpMethod;
   url: string;
-  /** Path without base URL, including the /api/vN prefix when versioned. */
+  /** Path without base URL, including the /api/v1 prefix for API routes. */
   path: string;
-  version?: ApiVersion;
   query?: Record<string, string | number | undefined>;
   body?: unknown;
   formData?: FormData;
@@ -64,20 +62,13 @@ function report(outcome: ActivityOutcome): void {
   listeners.forEach((l) => l(outcome));
 }
 
-// --- Version invalidation: aborts every outstanding request ---
-let epochController = new AbortController();
-export function invalidateOutstandingRequests(): void {
-  epochController.abort();
-  epochController = new AbortController();
-}
-
 export const DEFAULT_TIMEOUT_MS = 30_000;
 
 export interface RequestOptions {
   method?: HttpMethod;
-  /** Omit for unversioned routes such as a health check. */
-  version?: ApiVersion;
+  /** Relative to /api/v1 unless `unversioned` is set (health check). */
   path: string;
+  unversioned?: boolean;
   query?: Record<string, string | number | undefined>;
   body?: unknown;
   formData?: FormData;
@@ -85,8 +76,8 @@ export interface RequestOptions {
   timeoutMs?: number;
 }
 
-function buildUrl(path: string, version?: ApiVersion, query?: RequestOptions["query"]): { url: string; fullPath: string } {
-  const fullPath = `${version ? apiPrefix(version) : ""}${path}`;
+function buildUrl(path: string, unversioned?: boolean, query?: RequestOptions["query"]): { url: string; fullPath: string } {
+  const fullPath = `${unversioned ? "" : API_PREFIX}${path}`;
   const params = new URLSearchParams();
   if (query) for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") params.set(k, String(v));
   const qs = params.toString();
@@ -113,16 +104,14 @@ async function execute(opts: RequestOptions): Promise<unknown> {
     unlink.push(() => signal.removeEventListener("abort", onAbort));
   };
   link(opts.signal);
-  link(epochController.signal);
 
   try {
     if (controller.signal.aborted) throw createCancellation();
-    const { url, fullPath } = buildUrl(opts.path, opts.version, opts.query);
+    const { url, fullPath } = buildUrl(opts.path, opts.unversioned, opts.query);
     const res = await transport({
       method: opts.method ?? "GET",
       url,
       path: fullPath,
-      version: opts.version,
       query: opts.query,
       body: opts.body,
       formData: opts.formData,
@@ -166,24 +155,18 @@ export async function requestNoContent(opts: RequestOptions): Promise<void> {
 type Common = Omit<RequestOptions, "method" | "path" | "body" | "formData">;
 
 export const apiClient = {
-  get: <T>(version: ApiVersion, path: string, guard: Guard<T>, opts: Common = {}) =>
-    request({ ...opts, method: "GET", version, path }, guard),
-  post: <T>(version: ApiVersion, path: string, body: unknown, guard: Guard<T>, opts: Common = {}) =>
-    request({ ...opts, method: "POST", version, path, body }, guard),
-  put: <T>(version: ApiVersion, path: string, body: unknown, guard: Guard<T>, opts: Common = {}) =>
-    request({ ...opts, method: "PUT", version, path, body }, guard),
-  patch: <T>(version: ApiVersion, path: string, body: unknown, guard: Guard<T>, opts: Common = {}) =>
-    request({ ...opts, method: "PATCH", version, path, body }, guard),
-  delete: (version: ApiVersion, path: string, opts: Common = {}) =>
-    requestNoContent({ ...opts, method: "DELETE", version, path }),
-  upload: <T>(version: ApiVersion, path: string, formData: FormData, guard: Guard<T>, opts: Common = {}) =>
-    request({ timeoutMs: 120_000, ...opts, method: "POST", version, path, formData }, guard),
+  get: <T>(path: string, guard: Guard<T>, opts: Common = {}) => request({ ...opts, method: "GET", path }, guard),
+  post: <T>(path: string, body: unknown, guard: Guard<T>, opts: Common = {}) =>
+    request({ ...opts, method: "POST", path, body }, guard),
+  delete: (path: string, opts: Common = {}) => requestNoContent({ ...opts, method: "DELETE", path }),
+  upload: <T>(path: string, formData: FormData, guard: Guard<T>, opts: Common = {}) =>
+    request({ timeoutMs: 120_000, ...opts, method: "POST", path, formData }, guard),
 };
 
-/** Probe an optional, unversioned health endpoint. Resolves true if the server is healthy. */
+/** Probe an optional health endpoint (outside /api/v1). Resolves true if the server is healthy. */
 export async function checkHealth(path: string, signal?: AbortSignal): Promise<boolean> {
   try {
-    await requestNoContent({ path, signal, timeoutMs: 8_000 });
+    await requestNoContent({ path, unversioned: true, signal, timeoutMs: 8_000 });
     return true;
   } catch (e) {
     // 404 means a server answered but has no such route; the server itself is reachable.

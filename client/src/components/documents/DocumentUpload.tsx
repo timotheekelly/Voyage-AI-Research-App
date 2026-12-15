@@ -37,7 +37,7 @@ export function DocumentUpload({ onFiles }: Props) {
           browse files
         </button>
       </p>
-      <p className="text-xs text-muted">{ACCEPTED_EXTENSIONS.join(", ")} · up to 50 MB</p>
+      <p className="text-xs text-muted">{ACCEPTED_EXTENSIONS.join(", ")} · up to 25 MB</p>
       <label htmlFor="document-file-input" className="sr-only">
         Upload documents
       </label>

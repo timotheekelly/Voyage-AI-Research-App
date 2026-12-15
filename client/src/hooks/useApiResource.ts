@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isCancellation, toApiError, type ApiError } from "../api/errors";
-import type { ApiVersion } from "../config/capabilities";
 import { useConnection } from "../context/ConnectionContext";
-import { useApiVersion } from "./useApiVersion";
 
 export interface ResourceState<T> {
   data: T | null;
@@ -16,15 +14,14 @@ export interface UseApiResourceResult<T> extends ResourceState<T> {
   mutate: (updater: (current: T | null) => T | null) => void;
 }
 
-type Fetcher<T> = (ctx: { version: ApiVersion; signal: AbortSignal }) => Promise<T>;
+type Fetcher<T> = (ctx: { signal: AbortSignal }) => Promise<T>;
 
 /**
- * Loads a version-scoped resource. Reloads when the API version changes or Retry is pressed,
- * clears data from the previous version immediately, and aborts superseded requests.
+ * Loads an API resource. Reloads when Retry is pressed or the dependencies change,
+ * clears stale data immediately, and aborts superseded requests.
  * Pass `null` to skip fetching.
  */
 export function useApiResource<T>(fetcher: Fetcher<T> | null, deps: readonly unknown[] = []): UseApiResourceResult<T> {
-  const { version } = useApiVersion();
   const { retryToken } = useConnection();
   const [state, setState] = useState<ResourceState<T>>({ data: null, error: null, loading: fetcher !== null });
   const [reloadCount, setReloadCount] = useState(0);
@@ -40,7 +37,7 @@ export function useApiResource<T>(fetcher: Fetcher<T> | null, deps: readonly unk
     }
     const controller = new AbortController();
     setState({ data: null, error: null, loading: true });
-    run({ version, signal: controller.signal }).then(
+    run({ signal: controller.signal }).then(
       (data) => {
         if (!controller.signal.aborted) setState({ data, error: null, loading: false });
       },
@@ -51,7 +48,7 @@ export function useApiResource<T>(fetcher: Fetcher<T> | null, deps: readonly unk
     );
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, retryToken, reloadCount, enabled, ...deps]);
+  }, [retryToken, reloadCount, enabled, ...deps]);
 
   const reload = useCallback(() => setReloadCount((n) => n + 1), []);
   const mutate = useCallback(

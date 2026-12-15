@@ -1,14 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { hasRetrievalControls } from "../../config/capabilities";
 import { useWorkspace } from "../../context/WorkspaceContext";
-import { useApiVersion } from "../../hooks/useApiVersion";
 import { useChat } from "../../hooks/useChat";
-import { useRetrievalConfig } from "../../hooks/useRetrievalConfig";
-import { useRetrievalOptions } from "../../hooks/useRetrievalOptions";
 import { describeError } from "../../api/errors";
 import { Notice } from "../common/Notice";
-import { SearchSettings } from "../retrieval/SearchSettings";
 import { ChatInput } from "./ChatInput";
 import { ChatMessage } from "./ChatMessage";
 import { EmptyChat } from "./EmptyChat";
@@ -21,10 +16,7 @@ interface Props {
 
 export function ChatView({ conversationId, resetSignal }: Props) {
   const navigate = useNavigate();
-  const { capabilities } = useApiVersion();
   const { activeWorkspace } = useWorkspace();
-  const options = useRetrievalOptions(activeWorkspace?.id);
-  const { config, update, issues } = useRetrievalConfig(options.data);
   const [draft, setDraft] = useState("");
   const [focusSignal, setFocusSignal] = useState(0);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -52,8 +44,8 @@ export function ChatView({ conversationId, resetSignal }: Props) {
     const text = draft.trim();
     if (!text) return;
     setDraft("");
-    void chat.send(text, config);
-  }, [draft, chat, config]);
+    void chat.send(text);
+  }, [draft, chat]);
 
   const pickPrompt = (p: string) => {
     setDraft(p);
@@ -68,12 +60,6 @@ export function ChatView({ conversationId, resetSignal }: Props) {
       onCancel={chat.cancel}
       pending={chat.pending}
       focusSignal={focusSignal}
-      blockedReason={issues[0]?.message}
-      settings={
-        hasRetrievalControls(capabilities) ? (
-          <SearchSettings config={config} update={update} issues={issues} options={options} />
-        ) : undefined
-      }
     />
   );
 
@@ -95,7 +81,7 @@ export function ChatView({ conversationId, resetSignal }: Props) {
           {chat.loadingConversation && <p className="pulse-soft text-sm text-muted">Loading conversation…</p>}
           {chat.loadError && <Notice tone="error">{describeError(chat.loadError)}</Notice>}
           {chat.messages.map((m) => (
-            <ChatMessage key={m.id} message={m} retryDisabled={chat.pending} onRetry={(id) => chat.retry(id, config)} />
+            <ChatMessage key={m.id} message={m} retryDisabled={chat.pending} onRetry={chat.retry} />
           ))}
           <div ref={bottomRef} />
         </div>

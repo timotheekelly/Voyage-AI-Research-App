@@ -1,9 +1,9 @@
-"""Create the two Atlas indexes the application needs on document_chunks.
+"""Create the Atlas vector search index the application needs on document_chunks.
 
     uv run python scripts/create_indexes.py          # reads MONGODB_URI / MONGODB_DATABASE from .env
 
-This WRITES to your cluster (it creates a collection if needed and two search indexes). Read atlas/*.json first.
-Index builds take a few minutes; the application checks that they are queryable before using them.
+This WRITES to your cluster: it creates the collection if needed and one search index (see
+atlas/chunk_vector_index.json). The build takes a few minutes; the application checks that the index is queryable.
 """
 
 import json
@@ -46,14 +46,13 @@ def main() -> None:
     if CHUNKS not in collections:
         db.create_collection(CHUNKS)  # search indexes need the collection to exist
     existing = {i["name"] for i in db[CHUNKS].list_search_indexes()}
-    for file in ("chunk_vector_index.json", "chunk_text_index.json"):
-        spec = json.loads((ATLAS_DIR / file).read_text())
-        if spec["name"] in existing:
-            print(f"Index '{spec['name']}' already exists, skipping")
-            continue
+    spec = json.loads((ATLAS_DIR / "chunk_vector_index.json").read_text())
+    if spec["name"] in existing:
+        print(f"Index '{spec['name']}' already exists, skipping")
+    else:
         print(f"Creating {spec['type']} index '{spec['name']}' on {settings.mongodb_database}.{CHUNKS} ...")
         db[CHUNKS].create_search_index(SearchIndexModel(definition=spec["definition"], name=spec["name"], type=spec["type"]))
-    print("Done. Both indexes must report queryable=true before searches work:")
+    print("Done. The index must report queryable=true before searches work:")
     print("  db.document_chunks.aggregate([{ $listSearchIndexes: {} }])")
     client.close()
 

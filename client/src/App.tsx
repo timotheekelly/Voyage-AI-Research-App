@@ -1,6 +1,5 @@
 import { BrowserRouter, Link, Route, Routes } from "react-router-dom";
 import { AppLayout } from "./components/layout/AppLayout";
-import { ApiVersionProvider } from "./context/ApiVersionContext";
 import { CitationProvider } from "./context/CitationContext";
 import { ConnectionProvider } from "./context/ConnectionContext";
 import { ConversationsProvider } from "./context/ConversationsContext";
@@ -22,15 +21,13 @@ function NotFoundPage() {
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
-    <ApiVersionProvider>
-      <ConnectionProvider>
-        <WorkspaceProvider>
-          <ConversationsProvider>
-            <CitationProvider>{children}</CitationProvider>
-          </ConversationsProvider>
-        </WorkspaceProvider>
-      </ConnectionProvider>
-    </ApiVersionProvider>
+    <ConnectionProvider>
+      <WorkspaceProvider>
+        <ConversationsProvider>
+          <CitationProvider>{children}</CitationProvider>
+        </ConversationsProvider>
+      </WorkspaceProvider>
+    </ConnectionProvider>
   );
 }
 

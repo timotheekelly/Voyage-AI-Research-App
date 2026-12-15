@@ -1,34 +1,27 @@
 import type { Transport, TransportRequest, TransportResponse } from "../api/client";
 import { createCancellation } from "../api/errors";
 import type { ServerChatResponse, ServerCitation, ServerConversation, ServerDocument } from "../api/guards";
-import { API_VERSIONS, VERSION_CAPABILITIES, type ApiVersion } from "../config/capabilities";
-import type { ChatRequestPayload } from "../types/chat";
+import type { ChatParams } from "../api/chat";
 import type { DocumentRecord } from "../types/document";
-import type { RetrievalDiagnostics } from "../types/retrieval";
-import { MOCK_CHUNKS, MOCK_CONFIGURATIONS, MOCK_DOCUMENTS, MOCK_FILTER_OPTIONS, MOCK_WORKSPACES } from "./mockData";
+import { API_PREFIX } from "../config/apiVersions";
+import { MOCK_CHUNKS, MOCK_DOCUMENTS, MOCK_WORKSPACES } from "./mockData";
 
 /**
  * Development-only mock transport. It lives outside the production API modules and is installed explicitly by
- * main.tsx when VITE_USE_MOCK_API=true. Responses use the same wire format as the real backend. State is kept
- * per API version on purpose: nothing created under one version exists under another.
+ * main.tsx when VITE_USE_MOCK_API=true. Responses use the same wire format as the real backend.
  */
 
-interface VersionState {
+interface MockState {
   documents: DocumentRecord[];
   conversations: ServerConversation[];
 }
-const state = new Map<ApiVersion, VersionState>();
-function stateFor(v: ApiVersion): VersionState {
-  let s = state.get(v);
-  if (!s) {
-    s = { documents: structuredClone(MOCK_DOCUMENTS), conversations: [] };
-    state.set(v, s);
-  }
-  return s;
+let state: MockState | undefined;
+function getState(): MockState {
+  return (state ??= { documents: structuredClone(MOCK_DOCUMENTS), conversations: [] });
 }
 
 export function resetMockState(): void {
-  state.clear();
+  state = undefined;
 }
 
 const json = (status: number, body?: unknown): TransportResponse => ({ status, body });
@@ -46,11 +39,6 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
       { once: true },
     );
   });
-}
-
-function visibleWorkspaces(version: ApiVersion) {
-  // Multi-tenant workspaces only exist from V4.
-  return VERSION_CAPABILITIES[version].metadataFiltering ? MOCK_WORKSPACES : MOCK_WORKSPACES.slice(0, 1);
 }
 
 function toServerDocument(d: DocumentRecord): ServerDocument {
@@ -75,41 +63,16 @@ function tokens(text: string): string[] {
   return text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3);
 }
 
-function matchesFilters(doc: DocumentRecord, filters: ChatRequestPayload["filters"]): boolean {
-  if (!filters) return true;
-  const m = doc.metadata;
-  const year = m?.publicationYear;
-  const { min, max } = filters.publicationYear ?? {};
-  if (min !== undefined && (year === undefined || year < min)) return false;
-  if (max !== undefined && (year === undefined || year > max)) return false;
-  if (filters.documentTypes?.length && (!m?.documentType || !filters.documentTypes.includes(m.documentType))) return false;
-  if (filters.tags?.length && !filters.tags.some((t) => m?.tags?.includes(t))) return false;
-  return true;
-}
-
-function handleChat(version: ApiVersion, payload: ChatRequestPayload): ServerChatResponse {
-  const caps = VERSION_CAPABILITIES[version];
-  const s = stateFor(version);
-  const workspaceId = payload.workspaceId ?? visibleWorkspaces(version)[0]?.id;
-
-  const eligible = s.documents.filter(
-    (d) => d.status === "ready" && (!caps.metadataFiltering || d.workspaceId === workspaceId) && matchesFilters(d, caps.metadataFiltering ? payload.filters : undefined),
-  );
-  const eligibleIds = new Set(eligible.map((d) => d.id));
+function handleChat(payload: ChatParams): ServerChatResponse {
+  const s = getState();
+  const readyIds = new Set(s.documents.filter((d) => d.status === "ready").map((d) => d.id));
   const q = tokens(payload.question);
-  const strategy = caps.hybridSearch ? (payload.retrievalStrategy ?? "hybrid") : "vector";
-  const rerankOn = caps.reranking && payload.reranking?.enabled === true;
-  const candidateCount = rerankOn ? (payload.reranking?.candidateCount ?? 30) : 30;
-  const finalCount = rerankOn ? (payload.reranking?.finalResultCount ?? 5) : 3;
 
-  const scored = MOCK_CHUNKS.filter((c) => eligibleIds.has(c.documentId)).map((c, i) => {
-    const lexical = q.filter((w) => c.passage.toLowerCase().includes(w)).length;
-    const semantic = 1 / (i + 1);
-    const score = strategy === "text" ? lexical : strategy === "vector" ? semantic : lexical + semantic;
-    return { c, score };
-  });
-  scored.sort((a, b) => b.score - a.score);
-  const chosen = scored.slice(0, Math.min(finalCount, 4)).map((x) => x.c);
+  // Rank by shared words: a stand-in for vector search, in Demo Mode only.
+  const scored = MOCK_CHUNKS.filter((c) => readyIds.has(c.documentId))
+    .map((c, i) => ({ c, score: q.filter((w) => c.passage.toLowerCase().includes(w)).length + 1 / (i + 2) }))
+    .sort((a, b) => b.score - a.score);
+  const chosen = scored.slice(0, 3).map((x) => x.c);
 
   const citations: ServerCitation[] = chosen.map((c) => ({
     documentId: c.documentId,
@@ -124,31 +87,13 @@ function handleChat(version: ApiVersion, payload: ChatRequestPayload): ServerCha
     answer = "I couldn't find anything in the documents available to you that answers this question, so I can't answer it reliably.\n\n_Demo response._";
   } else {
     const bullets = citations.map((c, i) => `- ${c.passage.split(". ")[0]?.replace(/\.$/, "")}. [${i + 1}]`).join("\n");
-    const notes = [
-      caps.hybridSearch ? `Retrieval strategy: **${strategy}**.` : undefined,
-      rerankOn ? `Reranked ${candidateCount} candidates down to ${citations.length} passages.` : undefined,
-      caps.metadataFiltering && payload.filters ? "Metadata filters were applied before retrieval." : undefined,
-    ].filter(Boolean);
     answer = [
       `## Summary`,
       `Across the retrieved sources, the main points relevant to your question are:`,
       bullets,
       `| Source | Page |\n| --- | --- |\n${citations.map((c, i) => `| [${i + 1}] ${c.title} | ${c.pageNumber ?? "–"} |`).join("\n")}`,
-      notes.join(" "),
       `_Demo response generated from sample data, not from a real backend._`,
     ].join("\n\n");
-  }
-
-  let diagnostics: RetrievalDiagnostics | undefined;
-  if (caps.diagnostics && payload.optimization?.diagnosticsEnabled) {
-    // Only values a real backend could measure; reranking latency, recall and MRR are intentionally absent.
-    diagnostics = {
-      retrievalLatencyMs: 142,
-      generationLatencyMs: 1190,
-      totalLatencyMs: 1380,
-      candidateCount: scored.length,
-      finalPassageCount: citations.length,
-    };
   }
 
   const now = new Date().toISOString();
@@ -159,7 +104,7 @@ function handleChat(version: ApiVersion, payload: ChatRequestPayload): ServerCha
       title: payload.question.slice(0, 60),
       updatedAt: now,
       createdAt: now,
-      workspaceId,
+      workspaceId: payload.workspaceId ?? MOCK_WORKSPACES[0]?.id,
       messages: [],
     };
     s.conversations.unshift(conv);
@@ -170,35 +115,24 @@ function handleChat(version: ApiVersion, payload: ChatRequestPayload): ServerCha
     { id: `${messageId}-q`, role: "USER", content: payload.question },
     { id: messageId, role: "ASSISTANT", content: answer, citations },
   );
-  return { conversationId: conv.id, answer, citations, diagnostics };
+  return { conversationId: conv.id, answer, citations };
 }
 
 async function route(req: TransportRequest): Promise<TransportResponse> {
-  const version = req.version;
-  // Unversioned routes (health check).
-  if (!version) return json(200, { status: "ok", mode: "demo" });
+  // Anything outside /api/v1 is the health check.
+  if (!req.path.startsWith(API_PREFIX)) return json(200, { status: "ok", mode: "demo" });
 
-  const sub = req.path.replace(`/api/${version}`, "");
-  const [resource, id] = sub.split("/").filter(Boolean);
-  const s = stateFor(version);
-  const caps = VERSION_CAPABILITIES[version];
-  const wsId = req.query?.workspaceId ? String(req.query.workspaceId) : undefined;
+  const [resource, id] = req.path.slice(API_PREFIX.length).split("/").filter(Boolean);
+  const s = getState();
 
   switch (resource) {
     case "workspaces":
-      return req.method === "GET" ? json(200, visibleWorkspaces(version)) : json(405);
-
-    case "retrieval":
-      // Filter options are V4+, the configuration registry is V5; earlier versions have no such routes.
-      if (id === "options" && caps.metadataFiltering) return json(200, MOCK_FILTER_OPTIONS);
-      if (id === "configurations" && caps.optimization) return json(200, MOCK_CONFIGURATIONS);
-      return json(404);
+      return req.method === "GET" ? json(200, MOCK_WORKSPACES) : json(405);
 
     case "documents": {
       if (!id) {
         if (req.method === "GET") {
-          const docs = s.documents.filter((d) => !wsId || !caps.metadataFiltering || d.workspaceId === wsId);
-          return json(200, docs.map(toServerDocument));
+          return json(200, s.documents.map(toServerDocument));
         }
         if (req.method === "POST") {
           const file = req.formData?.get("file");
@@ -244,9 +178,9 @@ async function route(req: TransportRequest): Promise<TransportResponse> {
 
     case "chat": {
       if (req.method !== "POST") return json(405);
-      const body = req.body as ChatRequestPayload | undefined;
+      const body = req.body as ChatParams | undefined;
       if (!body || typeof body.question !== "string" || !body.question.trim()) return json(400);
-      return json(200, handleChat(version, body));
+      return json(200, handleChat(body));
     }
 
     default:
@@ -258,5 +192,3 @@ export const mockTransport: Transport = async (req) => {
   await delay(350 + Math.random() * 400, req.signal);
   return route(req);
 };
-
-export const MOCK_VERSIONS = API_VERSIONS;

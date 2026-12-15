@@ -17,11 +17,8 @@ class ConversationRepository:
         raw = await self._conversations.find_one({"_id": conversation_id})
         return Conversation.from_mongo(raw) if raw else None
 
-    async def list_for_user(self, user_id: str, workspace_id: ObjectId | None = None) -> list[Conversation]:
-        query: dict = {"user_id": user_id}
-        if workspace_id is not None:
-            query["workspace_id"] = workspace_id
-        cursor = self._conversations.find(query).sort("updated_at", -1)
+    async def list_all(self) -> list[Conversation]:
+        cursor = self._conversations.find().sort("updated_at", -1)
         return [Conversation.from_mongo(d) async for d in cursor]
 
     async def touch(self, conversation_id: ObjectId, updated_at) -> None:
